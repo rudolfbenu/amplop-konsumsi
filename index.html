@@ -36,6 +36,31 @@
   .aksi { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .aksi button { margin-top: 0; }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* Gaya disesuaikan dengan versi Amplop di claude.ai */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6670,#9aa6b2);--line:light-dark(#e3e7eb,#26303a);--card:light-dark(#f5f7f9,#161d25);--y:#ffd84a;--ok:light-dark(#2f7a52,#7fd1a6);--bad:light-dark(#b3261e,#ff8a80)}
+body{font-family:Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
+h1{font-weight:800;color:var(--ink)}
+.kartu{background:var(--card);border:1px solid var(--line);box-shadow:none;color:var(--ink)}
+.mute,.kecil{color:var(--mute)}
+label{color:var(--ink)}
+input,select{background:var(--bg);color:var(--ink);border-color:var(--line)}
+button{background:var(--ink);color:var(--bg);border-radius:10px;font-weight:700}
+button.sekunder{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+button.hapus{background:var(--bad);color:#fff}
+button.ubah{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.baris,.amplop{border-color:var(--line)}
+.bar-wrap{background:var(--line)}
+.bar{background:var(--ok)}
+.bar.lewat{background:var(--bad)}
+.negatif,.pesan{color:var(--bad)}
+.pesan.sukses{color:var(--ok)}
+#total-amplop{background:var(--y);color:#101418;padding:12px 16px;border-radius:6px;font-size:clamp(20px,5vw,30px);font-weight:800;margin:12px 0}
+#total-amplop .negatif{color:#b3261e}
+</style>
 </head>
 <body>
 
@@ -253,9 +278,15 @@
     const pilihan = $('pilih-siklus');
     pilihan.innerHTML = '';
     const d = parseLokal(hariIni());
-    for (let i = 0; i <= 12; i++) {
-      const acuan = new Date(d.getFullYear(), d.getMonth() - i, 25);
-      const { mulai, selesai } = siklusDari(ymd(acuan));
+    // Dari siklus pertama (25 Nov 2026) sampai siklus yang berakhir 24 Des 2028
+    const awal = new Date(2026, 10, 25);
+    const akhir = new Date(2028, 10, 25);
+    const daftarMulai = [];
+    for (let c = new Date(awal); c <= akhir; c = new Date(c.getFullYear(), c.getMonth() + 1, 25)) {
+      daftarMulai.push(siklusDari(ymd(c)).mulai);
+    }
+    for (const mulai of daftarMulai.reverse()) {
+      const { selesai } = siklusDari(mulai);
       const opsi = document.createElement('option');
       opsi.value = mulai;
       opsi.textContent = `${tampilTanggal(mulai)} – ${tampilTanggal(selesai)}`;

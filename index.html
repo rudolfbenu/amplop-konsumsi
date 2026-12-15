@@ -76,6 +76,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   #riwayat { grid-column: 2; grid-row: 2 / span 2; max-width: none; margin: 0; }
 }
 </style>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Amplop">
 </head>
 <body>
 
@@ -800,5 +806,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   tampilkan();
 </script>
 
+<script>
+  // Mendaftarkan service worker agar aplikasi bisa dipasang dan dibuka lebih cepat
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js');
+  }
+</script>
 </body>
 </html>

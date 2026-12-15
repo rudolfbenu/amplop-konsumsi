@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amplop Konsumsi</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f5f5; color: #222; }
+  .kartu { background: #fff; border-radius: 10px; padding: 16px; margin: 0 auto 16px; max-width: 480px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  label { display: block; font-size: 14px; margin-top: 10px; }
+  input, select { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
+  button { padding: 10px 14px; border: 0; border-radius: 6px; background: #1a7f4b; color: #fff; font-size: 16px; cursor: pointer; margin-top: 12px; }
+  button.hapus { background: #b00020; padding: 6px 10px; font-size: 14px; margin-top: 0; }
+  button.sekunder { background: #666; margin-top: 0; font-size: 14px; }
+  .baris { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 8px 0; gap: 8px; }
+  .pesan { color: #b00020; font-size: 14px; margin-top: 8px; min-height: 18px; }
+  .kecil { font-size: 13px; color: #666; }
+  .atas { display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- ===== Halaman login ===== -->
+<div id="login" class="kartu" hidden>
+  <h1>Masuk</h1>
+  <form id="form-login">
+    <label>Email
+      <input type="email" id="email" required autocomplete="username">
+    </label>
+    <label>Kata sandi
+      <input type="password" id="password" required autocomplete="current-password">
+    </label>
+    <button type="submit">Masuk</button>
+  </form>
+  <div id="pesan-login" class="pesan"></div>
+</div>
+
+<!-- ===== Form catat pengeluaran ===== -->
+<div id="aplikasi" class="kartu" hidden>
+  <div class="atas">
+    <h1>Amplop Konsumsi</h1>
+    <button id="keluar" class="sekunder" type="button">Keluar</button>
+  </div>
+  <form id="form-catat">
+    <label>Tanggal
+      <input type="date" id="tanggal" required>
+    </label>
+    <label>Pos
+      <select id="pos" required>
+        <option value="makan-harian">Makan harian</option>
+        <option value="transportasi">Transportasi</option>
+        <option value="grooming">Grooming</option>
+        <option value="pulsa">Pulsa</option>
+        <option value="barber">Barber</option>
+        <option value="makan-weekend">Makan weekend</option>
+        <option value="langganan-ai">Langganan AI</option>
+      </select>
+    </label>
+    <label>Nominal (Rp)
+      <input type="number" id="nominal" min="1" required>
+    </label>
+    <label>Catatan
+      <input type="text" id="catatan">
+    </label>
+    <button type="submit">Simpan</button>
+    <div id="pesan-catat" class="pesan"></div>
+  </form>
+</div>
+
+<!-- ===== Riwayat catatan ===== -->
+<div id="riwayat" class="kartu" hidden>
+  <h1>Riwayat terbaru</h1>
+  <div id="daftar"></div>
+</div>
+
+<script type="module">
+  import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+  // ==== GANTI dua nilai ini dengan milik project Anda ====
+  // Project URL, contoh: https://lrbdjvmbcrkiobcprfkd.supabase.co
+  const SUPABASE_URL = 'https://lrbdjvmbcrkiobcprfkd.supabase.co';
+  // Publishable key (sb_publishable_...). JANGAN pakai secret key di sini.
+  const SUPABASE_KEY = 'sb_publishable_RVLXQLRBIWcMSudHUvUXOw_P9jyJThE';
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+  const $ = (id) => document.getElementById(id);
+
+  // Tanggal hari ini dalam zona waktu lokal (format yyyy-mm-dd)
+  function hariIni() {
+    const d = new Date();
+    const lokal = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+    return lokal.toISOString().slice(0, 10);
+  }
+
+  // Format angka menjadi Rp 25.000
+  function rupiah(n) {
+    return 'Rp ' + Number(n).toLocaleString('id-ID');
+  }
+
+  // Membuat id unik sederhana untuk setiap catatan
+  function buatId() {
+    return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  // Menampilkan halaman login atau halaman aplikasi, tergantung status masuk
+  async function tampilkan() {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      $('login').hidden = true;
+      $('aplikasi').hidden = false;
+      $('riwayat').hidden = false;
+      if (!$('tanggal').value) $('tanggal').value = hariIni();
+      await muatRiwayat();
+    } else {
+      $('login').hidden = false;
+      $('aplikasi').hidden = true;
+      $('riwayat').hidden = true;
+    }
+  }
+
+  // Masuk dengan email dan kata sandi
+  $('form-login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pesan-login').textContent = '';
+    const { error } = await supabase.auth.signInWithPassword({
+      email: $('email').value,
+      password: $('password').value,
+    });
+    if (error) {
+      $('pesan-login').textContent = 'Gagal masuk: ' + error.message;
+      return;
+    }
+    $('password').value = '';
+    await tampilkan();
+  });
+
+  // Keluar dari akun
+  $('keluar').addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    await tampilkan();
+  });
+
+  // Simpan catatan baru ke tabel catatan
+  $('form-catat').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pesan-catat').textContent = '';
+    const baris = {
+      id: buatId(),
+      tanggal: $('tanggal').value,
+      pos: $('pos').value,
+      nominal: Number($('nominal').value),
+      catatan: $('catatan').value,
+    };
+    // user_id diisi otomatis oleh database dari akun yang sedang masuk
+    const { error } = await supabase.from('catatan').insert(baris);
+    if (error) {
+      $('pesan-catat').textContent = 'Gagal menyimpan: ' + error.message;
+      return;
+    }
+    $('nominal').value = '';
+    $('catatan').value = '';
+    await muatRiwayat();
+  });
+
+  // Ambil 50 catatan terbaru dan tampilkan
+  async function muatRiwayat() {
+    const { data, error } = await supabase
+      .from('catatan')
+      .select('*')
+      .order('tanggal', { ascending: false })
+      .order('dibuat', { ascending: false })
+      .limit(50);
+
+    const daftar = $('daftar');
+    daftar.innerHTML = '';
+    if (error) {
+      daftar.textContent = 'Gagal memuat: ' + error.message;
+      return;
+    }
+    if (data.length === 0) {
+      daftar.textContent = 'Belum ada catatan.';
+      return;
+    }
+
+    for (const r of data) {
+      const div = document.createElement('div');
+      div.className = 'baris';
+
+      const info = document.createElement('div');
+      const judul = document.createElement('div');
+      judul.textContent = `${r.tanggal} · ${r.pos} · ${rupiah(r.nominal)}`;
+      const ket = document.createElement('div');
+      ket.className = 'kecil';
+      ket.textContent = r.catatan || '';
+      info.append(judul, ket);
+
+      const tombol = document.createElement('button');
+      tombol.className = 'hapus';
+      tombol.textContent = 'Hapus';
+      tombol.addEventListener('click', async () => {
+        if (!confirm('Hapus catatan ini?')) return;
+        const { error: errHapus } = await supabase.from('catatan').delete().eq('id', r.id);
+        if (errHapus) alert('Gagal menghapus: ' + errHapus.message);
+        else await muatRiwayat();
+      });
+
+      div.append(info, tombol);
+      daftar.append(div);
+    }
+  }
+
+  // Mulai aplikasi
+  tampilkan();
+</script>
+
+</body>
+</html>

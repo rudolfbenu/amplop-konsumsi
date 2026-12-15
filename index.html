@@ -138,12 +138,16 @@
 <div id="riwayat" class="kartu" hidden>
   <div class="atas">
     <h2>Riwayat siklus ini</h2>
-    <button id="unduh-csv" class="sekunder" type="button">Unduh CSV</button>
+    <div class="tombol-baris">
+      <button id="unduh-xlsx" class="sekunder" type="button">Unduh Excel</button>
+      <button id="unduh-csv" class="sekunder" type="button">Unduh CSV</button>
+    </div>
   </div>
   <div id="pesan-riwayat" class="pesan"></div>
   <div id="daftar"></div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script type="module">
   import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
@@ -504,6 +508,55 @@
     URL.revokeObjectURL(url);
   }
 
+  // ---------- Unduh Excel (.xlsx) ----------
+
+  // Membuat file Excel asli, sehingga kolomnya langsung rapi tanpa pengaturan tambahan
+  function unduhXlsx() {
+    $('pesan-riwayat').textContent = '';
+    if (typeof XLSX === 'undefined') {
+      $('pesan-riwayat').textContent = 'Pustaka Excel belum termuat. Periksa koneksi internet, lalu coba lagi.';
+      return;
+    }
+    if (catatanSiklus.length === 0) {
+      $('pesan-riwayat').textContent = 'Tidak ada catatan untuk diunduh.';
+      return;
+    }
+
+    const kepala = ['Tanggal', 'Pos', 'Jenis', 'Nominal', 'Catatan', 'Kendaraan', 'Liter', 'Odometer', 'Isi penuh', 'Siklus'];
+    const isi = catatanSiklus.map((r) => {
+      const namaPos = AMPLOP.find((a) => a.kode === r.pos)?.nama || r.pos;
+      return [
+        r.tanggal,
+        namaPos,
+        JENIS_LABEL[r.jenis] || '',
+        Number(r.nominal),
+        r.catatan || '',
+        r.kendaraan || '',
+        r.liter == null ? '' : Number(r.liter),
+        r.odometer == null ? '' : Number(r.odometer),
+        r.penuh == null ? '' : (r.penuh ? 'Ya' : 'Tidak'),
+        r.siklus || '',
+      ];
+    });
+
+    const lembar = XLSX.utils.aoa_to_sheet([kepala, ...isi]);
+    lembar['!cols'] = [
+      { wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 28 },
+      { wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 12 },
+    ];
+
+    // Format angka nominal dengan pemisah ribuan di Excel
+    const rentang = XLSX.utils.decode_range(lembar['!ref']);
+    for (let baris = 1; baris <= rentang.e.r; baris++) {
+      const sel = lembar[XLSX.utils.encode_cell({ r: baris, c: 3 })];
+      if (sel) sel.z = '#,##0';
+    }
+
+    const buku = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(buku, lembar, 'Catatan');
+    XLSX.writeFile(buku, `amplop-${$('pilih-siklus').value}.xlsx`);
+  }
+
   // ---------- Ubah catatan ----------
 
   function mulaiUbah(r) {
@@ -596,6 +649,7 @@
 
   $('salin-aktual').addEventListener('click', salinAktual);
   $('unduh-csv').addEventListener('click', unduhCsv);
+  $('unduh-xlsx').addEventListener('click', unduhXlsx);
 
   $('form-catat').addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -62,6 +62,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #total-amplop .negatif{color:#b3261e}
 .fakta{display:flex;flex-wrap:wrap;gap:8px 24px;margin:10px 0}
 .fakta b{display:block;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+.bar.warn{background:light-dark(#9a6a00,#ffd84a)}
+.item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.item .aksi{grid-column:2/4;justify-content:flex-end;margin-top:0}
 </style>
 </head>
 <body>
@@ -243,6 +246,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     return parseLokal(teks).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
+  // Tanggal singkat seperti "12 Des"
+  function tglPendek(teks) {
+    return parseLokal(teks).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  }
+
   function rupiah(n) {
     return 'Rp ' + Number(n).toLocaleString('id-ID');
   }
@@ -368,20 +376,26 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       const nama = document.createElement('span');
       nama.textContent = h.nama;
       const angka = document.createElement('span');
-      angka.textContent = `${rupiah(h.aktual)} / ${rupiah(h.anggaran)}`;
+      angka.className = 'num';
+      angka.style.fontWeight = '800';
+      angka.style.fontSize = '18px';
+      angka.textContent = h.sisa >= 0 ? rupiah(h.sisa) : 'Lewat ' + rupiah(-h.sisa);
+      if (h.sisa < 0) angka.className = 'num negatif';
       atas.append(nama, angka);
 
       const bawah = document.createElement('div');
       bawah.className = 'amplop-atas kecil';
       const teksSisa = document.createElement('span');
-      teksSisa.textContent = h.sisa >= 0 ? `Sisa ${rupiah(h.sisa)}` : `Lewat ${rupiah(-h.sisa)}`;
-      if (h.sisa < 0) teksSisa.className = 'negatif';
-      bawah.append(teksSisa);
+      teksSisa.textContent = `Terpakai ${rupiah(h.aktual)}`;
+      const dari = document.createElement('span');
+      dari.textContent = `dari ${rupiah(h.anggaran)}`;
+      bawah.append(teksSisa, dari);
 
       const wadah = document.createElement('div');
       wadah.className = 'bar-wrap';
       const bar = document.createElement('div');
-      bar.className = 'bar' + (h.sisa < 0 ? ' lewat' : '');
+      const persenPakai = h.anggaran ? h.aktual / h.anggaran : 0;
+      bar.className = 'bar' + (h.sisa < 0 ? ' lewat' : (persenPakai >= 0.8 ? ' warn' : ''));
       bar.style.width = Math.min(100, (h.aktual / h.anggaran) * 100) + '%';
       wadah.append(bar);
 
@@ -484,13 +498,23 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 
     for (const r of catatanSiklus) {
       const div = document.createElement('div');
-      div.className = 'baris';
+      div.className = 'baris item';
+
+      const tglEl = document.createElement('div');
+      tglEl.className = 'kecil';
+      tglEl.textContent = tglPendek(r.tanggal);
 
       const info = document.createElement('div');
       const judul = document.createElement('div');
+      judul.style.fontWeight = '700';
       const namaPos = AMPLOP.find((a) => a.kode === r.pos)?.nama || r.pos;
       const jenisTeks = r.jenis ? ` (${JENIS_LABEL[r.jenis] || r.jenis})` : '';
-      judul.textContent = `${r.tanggal} · ${namaPos}${jenisTeks} · ${rupiah(r.nominal)}`;
+      judul.textContent = `${namaPos}${jenisTeks}`;
+
+      const jumlah = document.createElement('div');
+      jumlah.style.fontWeight = '800';
+      jumlah.style.fontVariantNumeric = 'tabular-nums';
+      jumlah.textContent = rupiah(r.nominal);
 
       const ket = document.createElement('div');
       ket.className = 'kecil';
@@ -520,7 +544,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       });
 
       aksi.append(tombolUbah, tombolHapus);
-      div.append(info, aksi);
+      div.append(tglEl, info, jumlah, aksi);
       daftar.append(div);
     }
   }

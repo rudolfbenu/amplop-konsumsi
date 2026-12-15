@@ -8,6 +8,7 @@
   body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f5f5; color: #222; }
   .kartu { background: #fff; border-radius: 10px; padding: 16px; margin: 0 auto 16px; max-width: 480px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
   h1 { font-size: 20px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
   label { display: block; font-size: 14px; margin-top: 10px; }
   input, select { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
   button { padding: 10px 14px; border: 0; border-radius: 6px; background: #1a7f4b; color: #fff; font-size: 16px; cursor: pointer; margin-top: 12px; }
@@ -17,6 +18,13 @@
   .pesan { color: #b00020; font-size: 14px; margin-top: 8px; min-height: 18px; }
   .kecil { font-size: 13px; color: #666; }
   .atas { display: flex; justify-content: space-between; align-items: center; }
+  .amplop { padding: 8px 0; border-bottom: 1px solid #eee; }
+  .amplop-atas { display: flex; justify-content: space-between; font-size: 14px; }
+  .bar-wrap { background: #eee; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .bar { height: 100%; background: #1a7f4b; width: 0; }
+  .bar.lewat { background: #b00020; }
+  .negatif { color: #b00020; }
+  .total { font-weight: bold; padding-top: 10px; display: flex; justify-content: space-between; }
 </style>
 </head>
 <body>
@@ -36,26 +44,32 @@
   <div id="pesan-login" class="pesan"></div>
 </div>
 
-<!-- ===== Form catat pengeluaran ===== -->
+<!-- ===== Header ===== -->
 <div id="aplikasi" class="kartu" hidden>
   <div class="atas">
     <h1>Amplop Konsumsi</h1>
     <button id="keluar" class="sekunder" type="button">Keluar</button>
   </div>
+</div>
+
+<!-- ===== Ringkasan amplop ===== -->
+<div id="ringkasan" class="kartu" hidden>
+  <h2>Sisa anggaran</h2>
+  <div id="label-siklus" class="kecil"></div>
+  <div id="daftar-amplop"></div>
+  <div id="total-amplop" class="total"></div>
+  <div id="pesan-ringkasan" class="pesan"></div>
+</div>
+
+<!-- ===== Form catat pengeluaran ===== -->
+<div id="form-kartu" class="kartu" hidden>
+  <h2>Catat pengeluaran</h2>
   <form id="form-catat">
     <label>Tanggal
       <input type="date" id="tanggal" required>
     </label>
     <label>Pos
-      <select id="pos" required>
-        <option value="makan-harian">Makan harian</option>
-        <option value="transportasi">Transportasi</option>
-        <option value="grooming">Grooming</option>
-        <option value="pulsa">Pulsa</option>
-        <option value="barber">Barber</option>
-        <option value="makan-weekend">Makan weekend</option>
-        <option value="langganan-ai">Langganan AI</option>
-      </select>
+      <select id="pos" required></select>
     </label>
     <label>Nominal (Rp)
       <input type="number" id="nominal" min="1" required>
@@ -70,7 +84,7 @@
 
 <!-- ===== Riwayat catatan ===== -->
 <div id="riwayat" class="kartu" hidden>
-  <h1>Riwayat terbaru</h1>
+  <h2>Riwayat terbaru</h2>
   <div id="daftar"></div>
 </div>
 
@@ -78,19 +92,57 @@
   import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
   // ==== GANTI dua nilai ini dengan milik project Anda ====
-  // Project URL, contoh: https://lrbdjvmbcrkiobcprfkd.supabase.co
   const SUPABASE_URL = 'https://lrbdjvmbcrkiobcprfkd.supabase.co';
-  // Publishable key (sb_publishable_...). JANGAN pakai secret key di sini.
   const SUPABASE_KEY = 'sb_publishable_RVLXQLRBIWcMSudHUvUXOw_P9jyJThE';
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = (id) => document.getElementById(id);
 
-  // Tanggal hari ini dalam zona waktu lokal (format yyyy-mm-dd)
+  // Daftar amplop dan anggaran per bulan
+  const AMPLOP = [
+    { kode: 'makan-harian',  nama: 'Makan harian',  anggaran: 1000000 },
+    { kode: 'transportasi',  nama: 'Transportasi',  anggaran: 600000 },
+    { kode: 'grooming',      nama: 'Grooming',      anggaran: 340000 },
+    { kode: 'pulsa',         nama: 'Pulsa',         anggaran: 200000 },
+    { kode: 'barber',        nama: 'Barber',        anggaran: 70000 },
+    { kode: 'makan-weekend', nama: 'Makan weekend', anggaran: 902000 },
+    { kode: 'langganan-ai',  nama: 'Langganan AI',  anggaran: 388000 },
+  ];
+
+  // ---------- Fungsi bantu tanggal ----------
+
+  // Ubah teks yyyy-mm-dd menjadi Date lokal
+  function parseLokal(teks) {
+    const [y, m, d] = teks.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  // Ubah Date menjadi teks yyyy-mm-dd
+  function ymd(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  // Tanggal hari ini (zona waktu lokal)
   function hariIni() {
-    const d = new Date();
-    const lokal = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-    return lokal.toISOString().slice(0, 10);
+    return ymd(new Date());
+  }
+
+  // Siklus gajian: tanggal 25 sampai 24 bulan berikutnya
+  function siklusDari(teksTanggal) {
+    const d = parseLokal(teksTanggal);
+    let bulan = d.getMonth();
+    if (d.getDate() < 25) bulan -= 1;
+    const mulai = new Date(d.getFullYear(), bulan, 25);
+    const selesai = new Date(d.getFullYear(), bulan + 1, 24);
+    return { mulai: ymd(mulai), selesai: ymd(selesai) };
+  }
+
+  // Tampilkan tanggal seperti "25 Nov 2026"
+  function tampilTanggal(teks) {
+    return parseLokal(teks).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   // Format angka menjadi Rp 25.000
@@ -103,65 +155,92 @@
     return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
-  // Menampilkan halaman login atau halaman aplikasi, tergantung status masuk
-  async function tampilkan() {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      $('login').hidden = true;
-      $('aplikasi').hidden = false;
-      $('riwayat').hidden = false;
-      if (!$('tanggal').value) $('tanggal').value = hariIni();
-      await muatRiwayat();
-    } else {
-      $('login').hidden = false;
-      $('aplikasi').hidden = true;
-      $('riwayat').hidden = true;
+  // ---------- Tampilan ----------
+
+  // Mengisi pilihan pos dari daftar amplop
+  function isiPilihanPos() {
+    $('pos').innerHTML = '';
+    for (const a of AMPLOP) {
+      const opsi = document.createElement('option');
+      opsi.value = a.kode;
+      opsi.textContent = a.nama;
+      $('pos').append(opsi);
     }
   }
 
-  // Masuk dengan email dan kata sandi
-  $('form-login').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    $('pesan-login').textContent = '';
-    const { error } = await supabase.auth.signInWithPassword({
-      email: $('email').value,
-      password: $('password').value,
-    });
+  // Menghitung dan menampilkan sisa setiap amplop pada siklus berjalan
+  async function muatRingkasan() {
+    $('pesan-ringkasan').textContent = '';
+    const { mulai, selesai } = siklusDari(hariIni());
+    $('label-siklus').textContent = `Siklus: ${tampilTanggal(mulai)} – ${tampilTanggal(selesai)}`;
+
+    const { data, error } = await supabase
+      .from('catatan')
+      .select('pos, nominal')
+      .gte('tanggal', mulai)
+      .lte('tanggal', selesai);
+
     if (error) {
-      $('pesan-login').textContent = 'Gagal masuk: ' + error.message;
+      $('pesan-ringkasan').textContent = 'Gagal memuat ringkasan: ' + error.message;
       return;
     }
-    $('password').value = '';
-    await tampilkan();
-  });
 
-  // Keluar dari akun
-  $('keluar').addEventListener('click', async () => {
-    await supabase.auth.signOut();
-    await tampilkan();
-  });
-
-  // Simpan catatan baru ke tabel catatan
-  $('form-catat').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    $('pesan-catat').textContent = '';
-    const baris = {
-      id: buatId(),
-      tanggal: $('tanggal').value,
-      pos: $('pos').value,
-      nominal: Number($('nominal').value),
-      catatan: $('catatan').value,
-    };
-    // user_id diisi otomatis oleh database dari akun yang sedang masuk
-    const { error } = await supabase.from('catatan').insert(baris);
-    if (error) {
-      $('pesan-catat').textContent = 'Gagal menyimpan: ' + error.message;
-      return;
+    // Jumlahkan pengeluaran per pos
+    const terpakai = {};
+    for (const r of data) {
+      terpakai[r.pos] = (terpakai[r.pos] || 0) + Number(r.nominal);
     }
-    $('nominal').value = '';
-    $('catatan').value = '';
-    await muatRiwayat();
-  });
+
+    const daftar = $('daftar-amplop');
+    daftar.innerHTML = '';
+    let totalAnggaran = 0;
+    let totalTerpakai = 0;
+
+    for (const a of AMPLOP) {
+      const pakai = terpakai[a.kode] || 0;
+      const sisa = a.anggaran - pakai;
+      totalAnggaran += a.anggaran;
+      totalTerpakai += pakai;
+
+      const blok = document.createElement('div');
+      blok.className = 'amplop';
+
+      const atas = document.createElement('div');
+      atas.className = 'amplop-atas';
+      const nama = document.createElement('span');
+      nama.textContent = a.nama;
+      const angka = document.createElement('span');
+      angka.textContent = `${rupiah(pakai)} / ${rupiah(a.anggaran)}`;
+      atas.append(nama, angka);
+
+      const bawah = document.createElement('div');
+      bawah.className = 'amplop-atas kecil';
+      const teksSisa = document.createElement('span');
+      teksSisa.textContent = sisa >= 0 ? `Sisa ${rupiah(sisa)}` : `Lewat ${rupiah(-sisa)}`;
+      if (sisa < 0) teksSisa.className = 'negatif';
+      bawah.append(teksSisa);
+
+      const wadah = document.createElement('div');
+      wadah.className = 'bar-wrap';
+      const bar = document.createElement('div');
+      const persen = Math.min(100, (pakai / a.anggaran) * 100);
+      bar.className = 'bar' + (sisa < 0 ? ' lewat' : '');
+      bar.style.width = persen + '%';
+      wadah.append(bar);
+
+      blok.append(atas, wadah, bawah);
+      daftar.append(blok);
+    }
+
+    const sisaTotal = totalAnggaran - totalTerpakai;
+    $('total-amplop').textContent = '';
+    const kiri = document.createElement('span');
+    kiri.textContent = 'Total sisa';
+    const kanan = document.createElement('span');
+    kanan.textContent = rupiah(sisaTotal);
+    if (sisaTotal < 0) kanan.className = 'negatif';
+    $('total-amplop').append(kiri, kanan);
+  }
 
   // Ambil 50 catatan terbaru dan tampilkan
   async function muatRiwayat() {
@@ -189,7 +268,8 @@
 
       const info = document.createElement('div');
       const judul = document.createElement('div');
-      judul.textContent = `${r.tanggal} · ${r.pos} · ${rupiah(r.nominal)}`;
+      const namaPos = AMPLOP.find((a) => a.kode === r.pos)?.nama || r.pos;
+      judul.textContent = `${r.tanggal} · ${namaPos} · ${rupiah(r.nominal)}`;
       const ket = document.createElement('div');
       ket.className = 'kecil';
       ket.textContent = r.catatan || '';
@@ -202,7 +282,7 @@
         if (!confirm('Hapus catatan ini?')) return;
         const { error: errHapus } = await supabase.from('catatan').delete().eq('id', r.id);
         if (errHapus) alert('Gagal menghapus: ' + errHapus.message);
-        else await muatRiwayat();
+        else await muatSemua();
       });
 
       div.append(info, tombol);
@@ -210,7 +290,78 @@
     }
   }
 
-  // Mulai aplikasi
+  // Memuat ulang ringkasan dan riwayat sekaligus
+  async function muatSemua() {
+    await muatRingkasan();
+    await muatRiwayat();
+  }
+
+  // Menampilkan halaman login atau halaman aplikasi
+  async function tampilkan() {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      $('login').hidden = true;
+      $('aplikasi').hidden = false;
+      $('ringkasan').hidden = false;
+      $('form-kartu').hidden = false;
+      $('riwayat').hidden = false;
+      if (!$('tanggal').value) $('tanggal').value = hariIni();
+      await muatSemua();
+    } else {
+      $('login').hidden = false;
+      $('aplikasi').hidden = true;
+      $('ringkasan').hidden = true;
+      $('form-kartu').hidden = true;
+      $('riwayat').hidden = true;
+    }
+  }
+
+  // ---------- Kejadian ----------
+
+  $('form-login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pesan-login').textContent = '';
+    const { error } = await supabase.auth.signInWithPassword({
+      email: $('email').value,
+      password: $('password').value,
+    });
+    if (error) {
+      $('pesan-login').textContent = 'Gagal masuk: ' + error.message;
+      return;
+    }
+    $('password').value = '';
+    await tampilkan();
+  });
+
+  $('keluar').addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    await tampilkan();
+  });
+
+  $('form-catat').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('pesan-catat').textContent = '';
+    const baris = {
+      id: buatId(),
+      tanggal: $('tanggal').value,
+      pos: $('pos').value,
+      nominal: Number($('nominal').value),
+      catatan: $('catatan').value,
+      siklus: siklusDari($('tanggal').value).mulai,
+    };
+    // user_id diisi otomatis oleh database dari akun yang sedang masuk
+    const { error } = await supabase.from('catatan').insert(baris);
+    if (error) {
+      $('pesan-catat').textContent = 'Gagal menyimpan: ' + error.message;
+      return;
+    }
+    $('nominal').value = '';
+    $('catatan').value = '';
+    await muatSemua();
+  });
+
+  // ---------- Mulai ----------
+  isiPilihanPos();
   tampilkan();
 </script>
 

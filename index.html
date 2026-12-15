@@ -8,9 +8,12 @@
   body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f5f5; color: #222; }
   .kartu { background: #fff; border-radius: 10px; padding: 16px; margin: 0 auto 16px; max-width: 480px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
   h1 { font-size: 20px; margin: 0 0 12px; }
-  h2 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 16px 0 8px; }
+  h2:first-child { margin-top: 0; }
   label { display: block; font-size: 14px; margin-top: 10px; }
   input, select { width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
+  .cek { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+  .cek input { width: auto; margin: 0; }
   button { padding: 10px 14px; border: 0; border-radius: 6px; background: #1a7f4b; color: #fff; font-size: 16px; cursor: pointer; margin-top: 12px; }
   button.hapus { background: #b00020; padding: 6px 10px; font-size: 14px; margin-top: 0; }
   button.sekunder { background: #666; margin-top: 0; font-size: 14px; }
@@ -25,6 +28,7 @@
   .bar.lewat { background: #b00020; }
   .negatif { color: #b00020; }
   .total { font-weight: bold; padding-top: 10px; display: flex; justify-content: space-between; }
+  .konsumsi-baris { font-size: 14px; padding: 4px 0; }
 </style>
 </head>
 <body>
@@ -52,13 +56,16 @@
   </div>
 </div>
 
-<!-- ===== Ringkasan amplop ===== -->
+<!-- ===== Ringkasan amplop dan konsumsi BBM ===== -->
 <div id="ringkasan" class="kartu" hidden>
   <h2>Sisa anggaran</h2>
   <div id="label-siklus" class="kecil"></div>
   <div id="daftar-amplop"></div>
   <div id="total-amplop" class="total"></div>
   <div id="pesan-ringkasan" class="pesan"></div>
+
+  <h2>Konsumsi BBM</h2>
+  <div id="konsumsi" class="kecil"></div>
 </div>
 
 <!-- ===== Form catat pengeluaran ===== -->
@@ -71,6 +78,37 @@
     <label>Pos
       <select id="pos" required></select>
     </label>
+
+    <!-- Khusus pos Transportasi -->
+    <div id="blok-jenis" hidden>
+      <label>Jenis
+        <select id="jenis">
+          <option value="bbm">BBM</option>
+          <option value="parkir">Parkir</option>
+          <option value="grab">Grab/Taksi</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- Khusus jenis BBM -->
+    <div id="blok-bbm" hidden>
+      <label>Kendaraan
+        <select id="kendaraan">
+          <option value="vixion">Vixion</option>
+          <option value="innova">Innova</option>
+        </select>
+      </label>
+      <label>Liter
+        <input type="number" id="liter" min="0.01" step="0.01">
+      </label>
+      <label>Odometer (km)
+        <input type="number" id="odometer" min="1" step="1">
+      </label>
+      <label class="cek">
+        <input type="checkbox" id="penuh"> Isi penuh
+      </label>
+    </div>
+
     <label>Nominal (Rp)
       <input type="number" id="nominal" min="1" required>
     </label>
@@ -91,8 +129,9 @@
 <script type="module">
   import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-  // ==== GANTI dua nilai ini dengan milik project Anda ====
+  // ==== GANTI nilai di bawah ini dengan milik project Anda ====
   const SUPABASE_URL = 'https://lrbdjvmbcrkiobcprfkd.supabase.co';
+  // Publishable key (sb_publishable_...). Isi dengan kunci yang sama seperti sebelumnya.
   const SUPABASE_KEY = 'sb_publishable_RVLXQLRBIWcMSudHUvUXOw_P9jyJThE';
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -109,15 +148,19 @@
     { kode: 'langganan-ai',  nama: 'Langganan AI',  anggaran: 388000 },
   ];
 
+  const JENIS_LABEL = { bbm: 'BBM', parkir: 'Parkir', grab: 'Grab/Taksi' };
+  const KENDARAAN = [
+    { kode: 'vixion', nama: 'Vixion' },
+    { kode: 'innova', nama: 'Innova' },
+  ];
+
   // ---------- Fungsi bantu tanggal ----------
 
-  // Ubah teks yyyy-mm-dd menjadi Date lokal
   function parseLokal(teks) {
     const [y, m, d] = teks.split('-').map(Number);
     return new Date(y, m - 1, d);
   }
 
-  // Ubah Date menjadi teks yyyy-mm-dd
   function ymd(date) {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -125,7 +168,6 @@
     return `${y}-${m}-${d}`;
   }
 
-  // Tanggal hari ini (zona waktu lokal)
   function hariIni() {
     return ymd(new Date());
   }
@@ -140,24 +182,20 @@
     return { mulai: ymd(mulai), selesai: ymd(selesai) };
   }
 
-  // Tampilkan tanggal seperti "25 Nov 2026"
   function tampilTanggal(teks) {
     return parseLokal(teks).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  // Format angka menjadi Rp 25.000
   function rupiah(n) {
     return 'Rp ' + Number(n).toLocaleString('id-ID');
   }
 
-  // Membuat id unik sederhana untuk setiap catatan
   function buatId() {
     return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
-  // ---------- Tampilan ----------
+  // ---------- Tampilan form ----------
 
-  // Mengisi pilihan pos dari daftar amplop
   function isiPilihanPos() {
     $('pos').innerHTML = '';
     for (const a of AMPLOP) {
@@ -168,7 +206,16 @@
     }
   }
 
-  // Menghitung dan menampilkan sisa setiap amplop pada siklus berjalan
+  // Menampilkan isian tambahan sesuai pos dan jenis yang dipilih
+  function perbaruiFormTransportasi() {
+    const adalahTransportasi = $('pos').value === 'transportasi';
+    $('blok-jenis').hidden = !adalahTransportasi;
+    const adalahBbm = adalahTransportasi && $('jenis').value === 'bbm';
+    $('blok-bbm').hidden = !adalahBbm;
+  }
+
+  // ---------- Ringkasan amplop ----------
+
   async function muatRingkasan() {
     $('pesan-ringkasan').textContent = '';
     const { mulai, selesai } = siklusDari(hariIni());
@@ -185,7 +232,6 @@
       return;
     }
 
-    // Jumlahkan pengeluaran per pos
     const terpakai = {};
     for (const r of data) {
       terpakai[r.pos] = (terpakai[r.pos] || 0) + Number(r.nominal);
@@ -223,9 +269,8 @@
       const wadah = document.createElement('div');
       wadah.className = 'bar-wrap';
       const bar = document.createElement('div');
-      const persen = Math.min(100, (pakai / a.anggaran) * 100);
       bar.className = 'bar' + (sisa < 0 ? ' lewat' : '');
-      bar.style.width = persen + '%';
+      bar.style.width = Math.min(100, (pakai / a.anggaran) * 100) + '%';
       wadah.append(bar);
 
       blok.append(atas, wadah, bawah);
@@ -242,7 +287,48 @@
     $('total-amplop').append(kiri, kanan);
   }
 
-  // Ambil 50 catatan terbaru dan tampilkan
+  // ---------- Konsumsi BBM per kendaraan ----------
+
+  // Konsumsi dihitung dari dua isi penuh terakhir: jarak odometer dibagi liter isi penuh yang terakhir
+  async function muatKonsumsi() {
+    const kotak = $('konsumsi');
+    kotak.innerHTML = '';
+
+    const { data, error } = await supabase
+      .from('catatan')
+      .select('kendaraan, odometer, liter, penuh')
+      .eq('jenis', 'bbm')
+      .order('odometer', { ascending: true });
+
+    if (error) {
+      kotak.textContent = 'Gagal memuat konsumsi: ' + error.message;
+      return;
+    }
+
+    for (const k of KENDARAAN) {
+      const isiPenuh = data.filter((r) => r.kendaraan === k.kode && r.penuh === true);
+      const baris = document.createElement('div');
+      baris.className = 'konsumsi-baris';
+
+      if (isiPenuh.length < 2) {
+        baris.textContent = `${k.nama}: belum cukup data (perlu 2 isi penuh).`;
+      } else {
+        const terakhir = isiPenuh[isiPenuh.length - 1];
+        const sebelumnya = isiPenuh[isiPenuh.length - 2];
+        const km = Number(terakhir.odometer) - Number(sebelumnya.odometer);
+        if (km <= 0 || Number(terakhir.liter) <= 0) {
+          baris.textContent = `${k.nama}: data odometer atau liter belum sesuai.`;
+        } else {
+          const kmPerLiter = (km / Number(terakhir.liter)).toFixed(1);
+          baris.textContent = `${k.nama}: ${kmPerLiter} km/liter (${km} km dengan ${terakhir.liter} L)`;
+        }
+      }
+      kotak.append(baris);
+    }
+  }
+
+  // ---------- Riwayat ----------
+
   async function muatRiwayat() {
     const { data, error } = await supabase
       .from('catatan')
@@ -269,10 +355,17 @@
       const info = document.createElement('div');
       const judul = document.createElement('div');
       const namaPos = AMPLOP.find((a) => a.kode === r.pos)?.nama || r.pos;
-      judul.textContent = `${r.tanggal} · ${namaPos} · ${rupiah(r.nominal)}`;
+      const jenisTeks = r.jenis ? ` (${JENIS_LABEL[r.jenis] || r.jenis})` : '';
+      judul.textContent = `${r.tanggal} · ${namaPos}${jenisTeks} · ${rupiah(r.nominal)}`;
+
       const ket = document.createElement('div');
       ket.className = 'kecil';
-      ket.textContent = r.catatan || '';
+      const detailBbm = r.jenis === 'bbm'
+        ? `${r.kendaraan}, ${r.liter} L, odometer ${r.odometer} km, ${r.penuh ? 'isi penuh' : 'isi sebagian'}`
+        : '';
+      const gabung = [detailBbm, r.catatan].filter(Boolean).join(' · ');
+      ket.textContent = gabung;
+
       info.append(judul, ket);
 
       const tombol = document.createElement('button');
@@ -290,13 +383,12 @@
     }
   }
 
-  // Memuat ulang ringkasan dan riwayat sekaligus
   async function muatSemua() {
     await muatRingkasan();
+    await muatKonsumsi();
     await muatRiwayat();
   }
 
-  // Menampilkan halaman login atau halaman aplikasi
   async function tampilkan() {
     const { data: { session } } = await supabase.auth.getSession();
     if (session) {
@@ -306,6 +398,7 @@
       $('form-kartu').hidden = false;
       $('riwayat').hidden = false;
       if (!$('tanggal').value) $('tanggal').value = hariIni();
+      perbaruiFormTransportasi();
       await muatSemua();
     } else {
       $('login').hidden = false;
@@ -338,25 +431,59 @@
     await tampilkan();
   });
 
+  $('pos').addEventListener('change', perbaruiFormTransportasi);
+  $('jenis').addEventListener('change', perbaruiFormTransportasi);
+
   $('form-catat').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('pesan-catat').textContent = '';
+
+    const pos = $('pos').value;
+    const tanggal = $('tanggal').value;
+    const nominal = Number($('nominal').value);
+
+    // Data tambahan default: kosong, kecuali untuk Transportasi
+    let jenis = null, kendaraan = null, liter = null, odometer = null, penuh = null;
+
+    if (pos === 'transportasi') {
+      jenis = $('jenis').value;
+      if (jenis === 'bbm') {
+        kendaraan = $('kendaraan').value;
+        liter = Number($('liter').value);
+        odometer = Number($('odometer').value);
+        penuh = $('penuh').checked;
+        if (!(liter > 0) || !(odometer > 0)) {
+          $('pesan-catat').textContent = 'Isi liter dan odometer dengan benar.';
+          return;
+        }
+      }
+    }
+
     const baris = {
       id: buatId(),
-      tanggal: $('tanggal').value,
-      pos: $('pos').value,
-      nominal: Number($('nominal').value),
+      tanggal,
+      pos,
+      jenis,
+      nominal,
       catatan: $('catatan').value,
-      siklus: siklusDari($('tanggal').value).mulai,
+      kendaraan,
+      liter,
+      odometer,
+      penuh,
+      siklus: siklusDari(tanggal).mulai,
     };
-    // user_id diisi otomatis oleh database dari akun yang sedang masuk
+
     const { error } = await supabase.from('catatan').insert(baris);
     if (error) {
       $('pesan-catat').textContent = 'Gagal menyimpan: ' + error.message;
       return;
     }
+
     $('nominal').value = '';
     $('catatan').value = '';
+    $('liter').value = '';
+    $('odometer').value = '';
+    $('penuh').checked = false;
     await muatSemua();
   });
 

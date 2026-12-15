@@ -60,6 +60,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .pesan.sukses{color:var(--ok)}
 #total-amplop{background:var(--y);color:#101418;padding:12px 16px;border-radius:6px;font-size:clamp(20px,5vw,30px);font-weight:800;margin:12px 0}
 #total-amplop .negatif{color:#b3261e}
+.fakta{display:flex;flex-wrap:wrap;gap:8px 24px;margin:10px 0}
+.fakta b{display:block;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -94,6 +96,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   </label>
   <h2 style="margin-top:12px">Sisa anggaran</h2>
   <div id="label-siklus" class="kecil"></div>
+  <div class="fakta">
+    <div><span class="kecil">Terpakai</span><b id="fakta-terpakai">–</b></div>
+    <div><span class="kecil">Anggaran</span><b id="fakta-anggaran">–</b></div>
+    <div><span class="kecil" id="fakta-hari-label">Hari tersisa</span><b id="fakta-hari">–</b></div>
+  </div>
   <div id="daftar-amplop"></div>
   <div id="total-amplop" class="total"></div>
   <div class="aksi">
@@ -392,6 +399,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     kanan.textContent = rupiah(sisaTotal);
     if (sisaTotal < 0) kanan.className = 'negatif';
     $('total-amplop').append(kiri, kanan);
+
+    // Fakta ringkas: terpakai, anggaran, dan jatah per hari untuk siklus berjalan
+    $('fakta-terpakai').textContent = rupiah(totalAktual);
+    $('fakta-anggaran').textContent = rupiah(totalAnggaran);
+    const siklusDipilih = $('pilih-siklus').value;
+    if (siklusDipilih === siklusDari(hariIni()).mulai) {
+      const akhir = parseLokal(siklusDari(siklusDipilih).selesai);
+      const hariSisa = Math.round((akhir - parseLokal(hariIni())) / 864e5) + 1;
+      const perHari = sisaTotal > 0 ? Math.floor(sisaTotal / hariSisa) : 0;
+      $('fakta-hari').textContent = `${hariSisa} hari · ${rupiah(perHari)}/hari`;
+    } else {
+      $('fakta-hari').textContent = '–';
+    }
   }
 
   // Salin tabel ringkasan dalam format tab, siap ditempel ke Excel

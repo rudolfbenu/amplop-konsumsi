@@ -65,6 +65,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .bar.warn{background:light-dark(#9a6a00,#ffd84a)}
 .item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:4px 12px;align-items:center}
 .item .aksi{grid-column:2/4;justify-content:flex-end;margin-top:0}
+
+/* Desktop (layar lebar): dua kolom. HP tetap satu kolom. */
+@media (min-width: 900px) {
+  body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; max-width: 1180px; margin: 0 auto; padding: 24px; }
+  #login { grid-column: 1 / -1; }
+  #aplikasi { grid-column: 1 / -1; max-width: none; margin: 0; }
+  #ringkasan { grid-column: 1; grid-row: 2; max-width: none; margin: 0; }
+  #form-kartu { grid-column: 1; grid-row: 3; max-width: none; margin: 0; }
+  #riwayat { grid-column: 2; grid-row: 2 / span 2; max-width: none; margin: 0; }
+}
 </style>
 </head>
 <body>
